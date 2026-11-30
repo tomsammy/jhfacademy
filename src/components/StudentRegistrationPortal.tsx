@@ -389,6 +389,44 @@ export function StudentRegistrationPortal() {
     selectedProgram.id
   )}&studentId=${encodeURIComponent(form.studentId || "JHF-STUDENT")}`;
 
+  async function syncConfirmedStudentPayment(
+    reference: string,
+    purpose: "registration" | "tuition",
+    description: string
+  ) {
+    try {
+      await fetch("/api/registrations/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference,
+          studentId: form.studentId,
+          purpose,
+          description,
+          fullName: form.fullName,
+          phoneNumber: form.phoneNumber,
+          emailAddress: form.emailAddress,
+          guardianName: form.guardianName,
+          guardianPhone: form.guardianPhone,
+          heardAbout:
+            form.heardAbout === "Other"
+              ? `Other: ${form.heardAboutOther}`
+              : form.heardAbout,
+          trainingMode: form.trainingMode,
+          programmeId: form.programmeChoice,
+          programmeTitle: programmeDisplayTitle,
+          programmeFeeNaira:
+            form.programmeChoice === "other" ? 0 : selectedProgram.priceNaira,
+          wantsAccommodation: form.wantsAccommodation,
+          electronicSignature: form.electronicSignature,
+          registrationDate: form.registrationDate,
+        }),
+      });
+    } catch {
+      // Non-blocking sync to admin database
+    }
+  }
+
   async function verifyRedirectPayment(reference: string) {
     setIsProcessing(true);
     setStatusError(null);
@@ -436,6 +474,11 @@ export function StudentRegistrationPortal() {
         setStatusSuccess(
           "₦10,000 Registration Payment verified! Your Receipt & Acknowledgement Slip are ready to print."
         );
+        void syncConfirmedStudentPayment(
+          data.data.reference,
+          "registration",
+          record.description
+        );
       } else {
         const accIncluded = Boolean(
           data.data?.metadata?.accommodationIncluded ??
@@ -463,6 +506,11 @@ export function StudentRegistrationPortal() {
           `Course tuition payment of ${formatNaira(
             data.data.amountNaira
           )} verified!`
+        );
+        void syncConfirmedStudentPayment(
+          data.data.reference,
+          "tuition",
+          record.description
         );
       }
 
@@ -547,13 +595,19 @@ export function StudentRegistrationPortal() {
         studentId: assignedStudentId,
         fullName: form.fullName,
         phoneNumber: form.phoneNumber,
+        emailAddress: cleanEmail,
         guardianName: form.guardianName,
         guardianPhone: form.guardianPhone,
         heardAbout:
           form.heardAbout === "Other"
             ? `Other: ${form.heardAboutOther}`
             : form.heardAbout,
+        trainingMode: form.trainingMode,
+        programmeId: form.programmeChoice,
         programme: programmeDisplayTitle,
+        programmeFeeNaira:
+          form.programmeChoice === "other" ? 0 : selectedProgram.priceNaira,
+        wantsAccommodation: form.wantsAccommodation,
         electronicSignature: form.electronicSignature,
         registrationDate: form.registrationDate,
         purpose: options.purpose,
@@ -587,6 +641,42 @@ export function StudentRegistrationPortal() {
       }
 
       const { reference, authorization_url, effectiveEmail } = initData.data;
+
+      // Immediately log applicant form details before opening Paystack modal
+      // so prospects who abandon the ₦10k checkout still appear in /admin.
+      if (options.purpose === "registration") {
+        try {
+          await fetch("/api/registrations/lead", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              studentId: assignedStudentId,
+              reference,
+              fullName: form.fullName,
+              phoneNumber: form.phoneNumber,
+              emailAddress: cleanEmail,
+              guardianName: form.guardianName,
+              guardianPhone: form.guardianPhone,
+              heardAbout:
+                form.heardAbout === "Other"
+                  ? `Other: ${form.heardAboutOther}`
+                  : form.heardAbout,
+              trainingMode: form.trainingMode,
+              programmeId: form.programmeChoice,
+              programmeTitle: programmeDisplayTitle,
+              programmeFeeNaira:
+                form.programmeChoice === "other"
+                  ? 0
+                  : selectedProgram.priceNaira,
+              wantsAccommodation: form.wantsAccommodation,
+              electronicSignature: form.electronicSignature,
+              registrationDate: form.registrationDate,
+            }),
+          });
+        } catch {
+          // Non-blocking
+        }
+      }
 
       try {
         localStorage.setItem(
@@ -680,6 +770,11 @@ export function StudentRegistrationPortal() {
         setStatusSuccess(
           "₦10,000 Registration Payment verified! Print your Official Receipt & Acknowledgement Slip below."
         );
+        await syncConfirmedStudentPayment(
+          data.data.reference,
+          "registration",
+          options.description
+        );
       } else {
         const record: VerifiedPaymentRecord = {
           reference: data.data.reference,
@@ -700,6 +795,11 @@ export function StudentRegistrationPortal() {
           `Course tuition payment of ${formatNaira(
             data.data.amountNaira
           )} verified!`
+        );
+        await syncConfirmedStudentPayment(
+          data.data.reference,
+          "tuition",
+          options.description
         );
       }
     } catch {

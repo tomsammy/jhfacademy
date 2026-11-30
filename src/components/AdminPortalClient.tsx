@@ -21,6 +21,7 @@ import {
   Save,
   ArrowLeft,
   AlertTriangle,
+  CreditCard,
   Database,
   ExternalLink,
   GraduationCap,
@@ -32,9 +33,13 @@ import type {
   HybridApplication,
   NextStitchStatus,
   NextStitchStory,
+  StudentRegistration,
 } from "@/lib/db";
+import type { PaystackTransactionItem } from "@/app/api/admin/paystack/route";
 import { AdminHybridPanel } from "@/components/AdminHybridPanel";
 import { AdminHangoutPanel } from "@/components/AdminHangoutPanel";
+import { AdminRegistrationsPanel } from "@/components/AdminRegistrationsPanel";
+import { AdminPaystackPanel } from "@/components/AdminPaystackPanel";
 
 const STATUS_META: Record<
   NextStitchStatus,
@@ -106,8 +111,8 @@ export function AdminPortalClient() {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const [activeSection, setActiveSection] = useState<
-    "hangout" | "hybrid" | "next-stitch"
-  >("hangout");
+    "registrations" | "paystack" | "hangout" | "hybrid" | "next-stitch"
+  >("registrations");
 
   const [stories, setStories] = useState<NextStitchStory[]>([]);
   const [storageMode, setStorageMode] = useState<string>("");
@@ -121,6 +126,24 @@ export function AdminPortalClient() {
   const [hangoutRegs, setHangoutRegs] = useState<HangoutRegistration[]>([]);
   const [loadingHangout, setLoadingHangout] = useState(false);
   const [hangoutError, setHangoutError] = useState<string | null>(null);
+
+  const [studentRegs, setStudentRegs] = useState<StudentRegistration[]>([]);
+  const [loadingStudentRegs, setLoadingStudentRegs] = useState(false);
+  const [studentRegsError, setStudentRegsError] = useState<string | null>(null);
+
+  const [paystackTxs, setPaystackTxs] = useState<PaystackTransactionItem[]>([]);
+  const [paystackMode, setPaystackMode] = useState<string>("live");
+  const [paystackTotals, setPaystackTotals] = useState<{
+    totalTransactions: number;
+    totalVolumeNaira: number;
+    pendingTransfersNaira: number;
+  }>({
+    totalTransactions: 0,
+    totalVolumeNaira: 0,
+    pendingTransfersNaira: 0,
+  });
+  const [loadingPaystack, setLoadingPaystack] = useState(false);
+  const [paystackError, setPaystackError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -216,6 +239,74 @@ export function AdminPortalClient() {
     }
   }, []);
 
+  const fetchStudentRegs = useCallback(async () => {
+    setLoadingStudentRegs(true);
+    setStudentRegsError(null);
+    try {
+      const res = await fetch("/api/admin/registrations", { cache: "no-store" });
+      const data = await res.json();
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (!res.ok) {
+        setStudentRegsError(
+          data?.error || "Failed to load Academy student registrations."
+        );
+        return;
+      }
+      const list = Array.isArray(data.registrations)
+        ? (data.registrations as StudentRegistration[])
+        : [];
+      setStudentRegs(list);
+      if (data.storageMode) setStorageMode(data.storageMode);
+    } catch {
+      setStudentRegsError(
+        "Network error loading Academy student registrations."
+      );
+    } finally {
+      setLoadingStudentRegs(false);
+    }
+  }, []);
+
+  const fetchPaystackTxs = useCallback(async () => {
+    setLoadingPaystack(true);
+    setPaystackError(null);
+    try {
+      const res = await fetch("/api/admin/paystack?perPage=100", {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (!res.ok) {
+        setPaystackError(
+          data?.error || "Failed to load Paystack transactions."
+        );
+        return;
+      }
+      setPaystackMode(typeof data.mode === "string" ? data.mode : "live");
+      setPaystackTxs(
+        Array.isArray(data.transactions)
+          ? (data.transactions as PaystackTransactionItem[])
+          : []
+      );
+      if (data.totals) {
+        setPaystackTotals({
+          totalTransactions: Number(data.totals.totalTransactions || 0),
+          totalVolumeNaira: Number(data.totals.totalVolumeNaira || 0),
+          pendingTransfersNaira: Number(data.totals.pendingTransfersNaira || 0),
+        });
+      }
+    } catch {
+      setPaystackError("Network error loading Paystack payments.");
+    } finally {
+      setLoadingPaystack(false);
+    }
+  }, []);
+
   useEffect(() => {
     const checkSession = async () => {
       try {
@@ -228,6 +319,8 @@ export function AdminPortalClient() {
             fetchStories(),
             fetchHybridApps(),
             fetchHangoutRegs(),
+            fetchStudentRegs(),
+            fetchPaystackTxs(),
           ]);
         }
       } catch {
@@ -237,7 +330,13 @@ export function AdminPortalClient() {
       }
     };
     checkSession();
-  }, [fetchStories, fetchHybridApps, fetchHangoutRegs]);
+  }, [
+    fetchStories,
+    fetchHybridApps,
+    fetchHangoutRegs,
+    fetchStudentRegs,
+    fetchPaystackTxs,
+  ]);
 
   const selectedStory = useMemo(
     () => stories.find((s) => s.id === selectedId) || null,
@@ -273,6 +372,8 @@ export function AdminPortalClient() {
         fetchStories(),
         fetchHybridApps(),
         fetchHangoutRegs(),
+        fetchStudentRegs(),
+        fetchPaystackTxs(),
       ]);
     } catch {
       setLoginError("Network issue signing in.");
@@ -287,6 +388,8 @@ export function AdminPortalClient() {
     setStories([]);
     setHybridApps([]);
     setHangoutRegs([]);
+    setStudentRegs([]);
+    setPaystackTxs([]);
     setSelectedId(null);
   };
 
@@ -537,7 +640,11 @@ export function AdminPortalClient() {
             </span>
           </div>
           <h1 className="mt-2 font-serif text-2xl font-bold text-zinc-950 sm:text-3xl">
-            {activeSection === "hangout"
+            {activeSection === "registrations"
+              ? "Academy Course Registrations — Prospects & Admitted Students"
+              : activeSection === "paystack"
+              ? "Paystack Transactions — All Live & Historical Payments"
+              : activeSection === "hangout"
               ? "JHF Hangout 2027 — Prospects & Paid Guests"
               : activeSection === "hybrid"
               ? "Hybrid Training Programme — Applications"
@@ -601,6 +708,50 @@ export function AdminPortalClient() {
 
       {/* Portal Section Tabs */}
       <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveSection("registrations")}
+          className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-bold transition sm:text-sm ${
+            activeSection === "registrations"
+              ? "border-brand-purple bg-brand-purple text-white shadow-md"
+              : "border-purple-200 bg-white text-zinc-700 hover:border-brand-purple hover:text-brand-purple"
+          }`}
+        >
+          <Users className="h-4 w-4 text-brand-gold" />
+          Academy Registrations
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              activeSection === "registrations"
+                ? "bg-white/20 text-white"
+                : "bg-brand-lavender text-brand-purple"
+            }`}
+          >
+            {studentRegs.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection("paystack")}
+          className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-bold transition sm:text-sm ${
+            activeSection === "paystack"
+              ? "border-brand-purple bg-brand-purple text-white shadow-md"
+              : "border-purple-200 bg-white text-zinc-700 hover:border-brand-purple hover:text-brand-purple"
+          }`}
+        >
+          <CreditCard className="h-4 w-4 text-brand-gold" />
+          All Paystack Payments
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              activeSection === "paystack"
+                ? "bg-white/20 text-white"
+                : "bg-brand-lavender text-brand-purple"
+            }`}
+          >
+            {paystackTxs.length}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveSection("hangout")}
@@ -668,7 +819,29 @@ export function AdminPortalClient() {
         </button>
       </div>
 
-      {activeSection === "hangout" ? (
+      {activeSection === "registrations" ? (
+        <AdminRegistrationsPanel
+          registrations={studentRegs}
+          loading={loadingStudentRegs}
+          error={studentRegsError}
+          onRefresh={fetchStudentRegs}
+          onUpdated={(updated) =>
+            setStudentRegs((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item))
+            )
+          }
+          onError={(msg) => setStudentRegsError(msg)}
+        />
+      ) : activeSection === "paystack" ? (
+        <AdminPaystackPanel
+          mode={paystackMode}
+          transactions={paystackTxs}
+          totals={paystackTotals}
+          loading={loadingPaystack}
+          error={paystackError}
+          onRefresh={fetchPaystackTxs}
+        />
+      ) : activeSection === "hangout" ? (
         <AdminHangoutPanel
           registrations={hangoutRegs}
           loading={loadingHangout}

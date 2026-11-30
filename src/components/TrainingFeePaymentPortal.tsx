@@ -193,6 +193,29 @@ export function TrainingFeePaymentPortal() {
     setStatusSuccess(
       `Payment of ${formatNaira(verifyData.amountNaira)} verified! Your Official Training Fee Receipt is ready below.`
     );
+
+    if (details.studentId && details.studentId.startsWith("JHF-")) {
+      void fetch("/api/registrations/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference: verifyData.reference,
+          studentId: details.studentId,
+          purpose: details.purposeTitle.toLowerCase().includes("registration")
+            ? "registration"
+            : "tuition",
+          description: details.note
+            ? `${details.purposeTitle} — ${details.note}`
+            : details.purposeTitle,
+          fullName: details.fullName,
+          phoneNumber: details.phoneNumber,
+          emailAddress: details.emailAddress,
+          programmeTitle: details.purposeTitle,
+        }),
+      }).catch(() => {
+        // Non-blocking sync
+      });
+    }
   }
 
   async function verifyRedirectPayment(reference: string) {

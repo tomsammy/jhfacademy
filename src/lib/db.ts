@@ -167,6 +167,74 @@ export interface UpdateHangoutRegistrationPatch {
   adminNotes?: string;
 }
 
+export type StudentRegistrationStatus =
+  | "pending_payment"
+  | "registered"
+  | "tuition_started"
+  | "fully_paid"
+  | "graduated"
+  | "archived";
+
+export interface StudentPaymentEntry {
+  reference: string;
+  purpose: "registration" | "tuition";
+  amountNaira: number;
+  paidAt: string;
+  channel: string;
+  description: string;
+}
+
+export interface StudentRegistration {
+  id: number;
+  studentId: string;
+  paystackReference: string;
+  fullName: string;
+  phoneNumber: string;
+  emailAddress: string;
+  guardianName: string;
+  guardianPhone: string;
+  heardAbout: string;
+  trainingMode: "physical" | "hybrid";
+  programmeId: string;
+  programmeTitle: string;
+  programmeFeeNaira: number;
+  wantsAccommodation: boolean;
+  electronicSignature: string;
+  registrationDate: string;
+  regFeePaidNaira: number;
+  tuitionPaidNaira: number;
+  payments: StudentPaymentEntry[];
+  status: StudentRegistrationStatus;
+  isStarred: boolean;
+  adminNotes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateStudentLeadInput {
+  studentId: string;
+  paystackReference: string;
+  fullName: string;
+  phoneNumber: string;
+  emailAddress: string;
+  guardianName: string;
+  guardianPhone: string;
+  heardAbout: string;
+  trainingMode: "physical" | "hybrid";
+  programmeId: string;
+  programmeTitle: string;
+  programmeFeeNaira: number;
+  wantsAccommodation: boolean;
+  electronicSignature: string;
+  registrationDate: string;
+}
+
+export interface UpdateStudentRegistrationPatch {
+  status?: StudentRegistrationStatus;
+  isStarred?: boolean;
+  adminNotes?: string;
+}
+
 let schemaInitialized = false;
 let schemaInitPromise: Promise<void> | null = null;
 
@@ -296,6 +364,42 @@ async function ensureSchema() {
       await sql`
         CREATE INDEX IF NOT EXISTS idx_hangout_ticket_type
         ON hangout_registrations (ticket_type)
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS student_registrations (
+          id SERIAL PRIMARY KEY,
+          student_id TEXT NOT NULL UNIQUE,
+          paystack_reference TEXT NOT NULL DEFAULT '',
+          full_name TEXT NOT NULL,
+          phone_number TEXT NOT NULL,
+          email_address TEXT DEFAULT '',
+          guardian_name TEXT NOT NULL,
+          guardian_phone TEXT NOT NULL,
+          heard_about TEXT DEFAULT '',
+          training_mode TEXT NOT NULL DEFAULT 'physical',
+          programme_id TEXT NOT NULL,
+          programme_title TEXT NOT NULL,
+          programme_fee_naira INTEGER NOT NULL DEFAULT 0,
+          wants_accommodation BOOLEAN NOT NULL DEFAULT FALSE,
+          electronic_signature TEXT DEFAULT '',
+          registration_date TEXT NOT NULL,
+          reg_fee_paid_naira INTEGER NOT NULL DEFAULT 0,
+          tuition_paid_naira INTEGER NOT NULL DEFAULT 0,
+          payments_json TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL DEFAULT 'pending_payment',
+          is_starred BOOLEAN NOT NULL DEFAULT FALSE,
+          admin_notes TEXT DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_student_regs_created_at
+        ON student_registrations (created_at DESC)
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_student_regs_status
+        ON student_registrations (status)
       `;
       schemaInitialized = true;
     })().catch((err) => {
@@ -1090,5 +1194,414 @@ export async function updateHangoutRegistration(
   };
   items[idx] = updated;
   await writeLocalHangoutStore(items);
+  return updated;
+}
+
+// ============================================================
+// Academy Student Registration Helpers
+// ============================================================
+
+function parsePaymentsJson(raw: unknown): StudentPaymentEntry[] {
+  if (Array.isArray(raw)) return raw as StudentPaymentEntry[];
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StudentPaymentEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function mapStudentRow(row: Record<string, unknown>): StudentRegistration {
+  return {
+    id: Number(row.id),
+    studentId: String(row.student_id ?? ""),
+    paystackReference: String(row.paystack_reference ?? ""),
+    fullName: String(row.full_name ?? ""),
+    phoneNumber: String(row.phone_number ?? ""),
+    emailAddress: String(row.email_address ?? ""),
+    guardianName: String(row.guardian_name ?? ""),
+    guardianPhone: String(row.guardian_phone ?? ""),
+    heardAbout: String(row.heard_about ?? ""),
+    trainingMode: row.training_mode === "hybrid" ? "hybrid" : "physical",
+    programmeId: String(row.programme_id ?? "foundational"),
+    programmeTitle: String(row.programme_title ?? ""),
+    programmeFeeNaira: Number(row.programme_fee_naira ?? 0),
+    wantsAccommodation: Boolean(row.wants_accommodation),
+    electronicSignature: String(row.electronic_signature ?? ""),
+    registrationDate: String(row.registration_date ?? ""),
+    regFeePaidNaira: Number(row.reg_fee_paid_naira ?? 0),
+    tuitionPaidNaira: Number(row.tuition_paid_naira ?? 0),
+    payments: parsePaymentsJson(row.payments_json),
+    status:
+      (String(row.status ?? "pending_payment") as StudentRegistrationStatus) ||
+      "pending_payment",
+    isStarred: Boolean(row.is_starred),
+    adminNotes: String(row.admin_notes ?? ""),
+    createdAt: new Date(String(row.created_at ?? new Date())).toISOString(),
+    updatedAt: new Date(String(row.updated_at ?? new Date())).toISOString(),
+  };
+}
+
+const LOCAL_STUDENT_DB_PATH = path.join(
+  process.cwd(),
+  ".data",
+  "student-registrations-dev.json"
+);
+
+async function readLocalStudentStore(): Promise<StudentRegistration[]> {
+  try {
+    const raw = await fs.readFile(LOCAL_STUDENT_DB_PATH, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeLocalStudentStore(
+  items: StudentRegistration[]
+): Promise<void> {
+  await fs.mkdir(path.dirname(LOCAL_STUDENT_DB_PATH), { recursive: true });
+  await fs.writeFile(
+    LOCAL_STUDENT_DB_PATH,
+    JSON.stringify(items, null, 2),
+    "utf8"
+  );
+}
+
+export async function createStudentRegistrationLead(
+  input: CreateStudentLeadInput
+): Promise<StudentRegistration> {
+  const mode = getStorageMode();
+
+  if (mode === "neon") {
+    await ensureSchema();
+    const sql = getSqlClient();
+    const rows = await sql`
+      INSERT INTO student_registrations (
+        student_id,
+        paystack_reference,
+        full_name,
+        phone_number,
+        email_address,
+        guardian_name,
+        guardian_phone,
+        heard_about,
+        training_mode,
+        programme_id,
+        programme_title,
+        programme_fee_naira,
+        wants_accommodation,
+        electronic_signature,
+        registration_date,
+        status
+      ) VALUES (
+        ${input.studentId},
+        ${input.paystackReference},
+        ${input.fullName},
+        ${input.phoneNumber},
+        ${input.emailAddress},
+        ${input.guardianName},
+        ${input.guardianPhone},
+        ${input.heardAbout},
+        ${input.trainingMode},
+        ${input.programmeId},
+        ${input.programmeTitle},
+        ${input.programmeFeeNaira},
+        ${input.wantsAccommodation},
+        ${input.electronicSignature},
+        ${input.registrationDate},
+        'pending_payment'
+      )
+      ON CONFLICT (student_id) DO UPDATE
+      SET
+        paystack_reference = CASE
+          WHEN student_registrations.status = 'pending_payment'
+            THEN EXCLUDED.paystack_reference
+          ELSE student_registrations.paystack_reference
+        END,
+        full_name = EXCLUDED.full_name,
+        phone_number = EXCLUDED.phone_number,
+        email_address = EXCLUDED.email_address,
+        guardian_name = EXCLUDED.guardian_name,
+        guardian_phone = EXCLUDED.guardian_phone,
+        heard_about = EXCLUDED.heard_about,
+        training_mode = EXCLUDED.training_mode,
+        programme_id = EXCLUDED.programme_id,
+        programme_title = EXCLUDED.programme_title,
+        programme_fee_naira = EXCLUDED.programme_fee_naira,
+        wants_accommodation = EXCLUDED.wants_accommodation,
+        electronic_signature = EXCLUDED.electronic_signature,
+        registration_date = EXCLUDED.registration_date,
+        updated_at = NOW()
+      RETURNING *
+    `;
+    return mapStudentRow(rows[0] as Record<string, unknown>);
+  }
+
+  const items = await readLocalStudentStore();
+  const idx = items.findIndex((i) => i.studentId === input.studentId);
+  const now = new Date().toISOString();
+
+  if (idx !== -1) {
+    const existing = items[idx];
+    const updated: StudentRegistration = {
+      ...existing,
+      paystackReference:
+        existing.status === "pending_payment"
+          ? input.paystackReference
+          : existing.paystackReference,
+      fullName: input.fullName,
+      phoneNumber: input.phoneNumber,
+      emailAddress: input.emailAddress,
+      guardianName: input.guardianName,
+      guardianPhone: input.guardianPhone,
+      heardAbout: input.heardAbout,
+      trainingMode: input.trainingMode,
+      programmeId: input.programmeId,
+      programmeTitle: input.programmeTitle,
+      programmeFeeNaira: input.programmeFeeNaira,
+      wantsAccommodation: input.wantsAccommodation,
+      electronicSignature: input.electronicSignature,
+      registrationDate: input.registrationDate,
+      updatedAt: now,
+    };
+    items[idx] = updated;
+    await writeLocalStudentStore(items);
+    return updated;
+  }
+
+  const nextId =
+    items.length > 0 ? Math.max(...items.map((item) => item.id)) + 1 : 1;
+  const created: StudentRegistration = {
+    id: nextId,
+    studentId: input.studentId,
+    paystackReference: input.paystackReference,
+    fullName: input.fullName,
+    phoneNumber: input.phoneNumber,
+    emailAddress: input.emailAddress,
+    guardianName: input.guardianName,
+    guardianPhone: input.guardianPhone,
+    heardAbout: input.heardAbout,
+    trainingMode: input.trainingMode,
+    programmeId: input.programmeId,
+    programmeTitle: input.programmeTitle,
+    programmeFeeNaira: input.programmeFeeNaira,
+    wantsAccommodation: input.wantsAccommodation,
+    electronicSignature: input.electronicSignature,
+    registrationDate: input.registrationDate,
+    regFeePaidNaira: 0,
+    tuitionPaidNaira: 0,
+    payments: [],
+    status: "pending_payment",
+    isStarred: false,
+    adminNotes: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+  items.unshift(created);
+  await writeLocalStudentStore(items);
+  return created;
+}
+
+export async function confirmStudentPayment(params: {
+  studentId: string;
+  payment: StudentPaymentEntry;
+  fallbackProfile?: CreateStudentLeadInput;
+}): Promise<StudentRegistration | null> {
+  const mode = getStorageMode();
+  const { studentId, payment, fallbackProfile } = params;
+
+  function applyPaymentToRecord(
+    current: StudentRegistration
+  ): StudentRegistration {
+    const alreadyLogged = current.payments.some(
+      (p) => p.reference === payment.reference
+    );
+    const nextPayments = alreadyLogged
+      ? current.payments
+      : [...current.payments, payment];
+
+    const nextRegPaid =
+      payment.purpose === "registration" && !alreadyLogged
+        ? current.regFeePaidNaira + payment.amountNaira
+        : current.regFeePaidNaira;
+    const nextTuitionPaid =
+      payment.purpose === "tuition" && !alreadyLogged
+        ? current.tuitionPaidNaira + payment.amountNaira
+        : current.tuitionPaidNaira;
+
+    let nextStatus = current.status;
+    if (
+      current.status === "pending_payment" &&
+      payment.purpose === "registration"
+    ) {
+      nextStatus = "registered";
+    } else if (
+      payment.purpose === "tuition" &&
+      (current.status === "pending_payment" ||
+        current.status === "registered" ||
+        current.status === "tuition_started")
+    ) {
+      if (
+        current.programmeFeeNaira > 0 &&
+        nextTuitionPaid >= current.programmeFeeNaira
+      ) {
+        nextStatus = "fully_paid";
+      } else {
+        nextStatus = "tuition_started";
+      }
+    }
+
+    return {
+      ...current,
+      paystackReference: current.paystackReference || payment.reference,
+      regFeePaidNaira: nextRegPaid,
+      tuitionPaidNaira: nextTuitionPaid,
+      payments: nextPayments,
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (mode === "neon") {
+    await ensureSchema();
+    const sql = getSqlClient();
+    let rows = await sql`
+      SELECT * FROM student_registrations
+      WHERE student_id = ${studentId}
+      LIMIT 1
+    `;
+
+    if (rows.length === 0 && fallbackProfile) {
+      await createStudentRegistrationLead(fallbackProfile);
+      rows = await sql`
+        SELECT * FROM student_registrations
+        WHERE student_id = ${studentId}
+        LIMIT 1
+      `;
+    }
+    if (rows.length === 0) return null;
+
+    const current = mapStudentRow(rows[0] as Record<string, unknown>);
+    const next = applyPaymentToRecord(current);
+
+    const updatedRows = await sql`
+      UPDATE student_registrations
+      SET
+        paystack_reference = ${next.paystackReference},
+        reg_fee_paid_naira = ${next.regFeePaidNaira},
+        tuition_paid_naira = ${next.tuitionPaidNaira},
+        payments_json = ${JSON.stringify(next.payments)},
+        status = ${next.status},
+        updated_at = NOW()
+      WHERE id = ${current.id}
+      RETURNING *
+    `;
+    return mapStudentRow(updatedRows[0] as Record<string, unknown>);
+  }
+
+  const items = await readLocalStudentStore();
+  let idx = items.findIndex((item) => item.studentId === studentId);
+  if (idx === -1 && fallbackProfile) {
+    await createStudentRegistrationLead(fallbackProfile);
+    const refreshed = await readLocalStudentStore();
+    idx = refreshed.findIndex((item) => item.studentId === studentId);
+    if (idx === -1) return null;
+    const next = applyPaymentToRecord(refreshed[idx]);
+    refreshed[idx] = next;
+    await writeLocalStudentStore(refreshed);
+    return next;
+  }
+  if (idx === -1) return null;
+
+  const next = applyPaymentToRecord(items[idx]);
+  items[idx] = next;
+  await writeLocalStudentStore(items);
+  return next;
+}
+
+export async function listStudentRegistrations(): Promise<
+  StudentRegistration[]
+> {
+  const mode = getStorageMode();
+
+  if (mode === "neon") {
+    await ensureSchema();
+    const sql = getSqlClient();
+    const rows = await sql`
+      SELECT *
+      FROM student_registrations
+      ORDER BY created_at DESC
+    `;
+    return rows.map((row) => mapStudentRow(row as Record<string, unknown>));
+  }
+
+  const items = await readLocalStudentStore();
+  return [...items].sort(
+    (a, b) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+export async function updateStudentRegistration(
+  id: number,
+  patch: UpdateStudentRegistrationPatch
+): Promise<StudentRegistration | null> {
+  const mode = getStorageMode();
+
+  if (mode === "neon") {
+    await ensureSchema();
+    const sql = getSqlClient();
+    const existingRows = await sql`
+      SELECT * FROM student_registrations WHERE id = ${id} LIMIT 1
+    `;
+    if (existingRows.length === 0) return null;
+
+    const current = mapStudentRow(existingRows[0] as Record<string, unknown>);
+    const nextStatus = patch.status ?? current.status;
+    const nextStarred =
+      typeof patch.isStarred === "boolean"
+        ? patch.isStarred
+        : current.isStarred;
+    const nextNotes =
+      typeof patch.adminNotes === "string"
+        ? patch.adminNotes
+        : current.adminNotes;
+
+    const updatedRows = await sql`
+      UPDATE student_registrations
+      SET
+        status = ${nextStatus},
+        is_starred = ${nextStarred},
+        admin_notes = ${nextNotes},
+        updated_at = NOW()
+      WHERE id = ${id}
+      RETURNING *
+    `;
+    return mapStudentRow(updatedRows[0] as Record<string, unknown>);
+  }
+
+  const items = await readLocalStudentStore();
+  const idx = items.findIndex((item) => item.id === id);
+  if (idx === -1) return null;
+
+  const current = items[idx];
+  const updated: StudentRegistration = {
+    ...current,
+    status: patch.status ?? current.status,
+    isStarred:
+      typeof patch.isStarred === "boolean"
+        ? patch.isStarred
+        : current.isStarred,
+    adminNotes:
+      typeof patch.adminNotes === "string"
+        ? patch.adminNotes
+        : current.adminNotes,
+    updatedAt: new Date().toISOString(),
+  };
+  items[idx] = updated;
+  await writeLocalStudentStore(items);
   return updated;
 }
