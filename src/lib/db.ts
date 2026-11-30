@@ -227,6 +227,7 @@ export interface CreateStudentLeadInput {
   wantsAccommodation: boolean;
   electronicSignature: string;
   registrationDate: string;
+  createdAt?: string;
 }
 
 export interface UpdateStudentRegistrationPatch {
@@ -1274,6 +1275,10 @@ export async function createStudentRegistrationLead(
   input: CreateStudentLeadInput
 ): Promise<StudentRegistration> {
   const mode = getStorageMode();
+  const createdAtIso =
+    input.createdAt && !Number.isNaN(Date.parse(input.createdAt))
+      ? new Date(input.createdAt).toISOString()
+      : new Date().toISOString();
 
   if (mode === "neon") {
     await ensureSchema();
@@ -1295,7 +1300,8 @@ export async function createStudentRegistrationLead(
         wants_accommodation,
         electronic_signature,
         registration_date,
-        status
+        status,
+        created_at
       ) VALUES (
         ${input.studentId},
         ${input.paystackReference},
@@ -1312,7 +1318,8 @@ export async function createStudentRegistrationLead(
         ${input.wantsAccommodation},
         ${input.electronicSignature},
         ${input.registrationDate},
-        'pending_payment'
+        'pending_payment',
+        ${createdAtIso}::timestamptz
       )
       ON CONFLICT (student_id) DO UPDATE
       SET
@@ -1321,19 +1328,23 @@ export async function createStudentRegistrationLead(
             THEN EXCLUDED.paystack_reference
           ELSE student_registrations.paystack_reference
         END,
-        full_name = EXCLUDED.full_name,
-        phone_number = EXCLUDED.phone_number,
-        email_address = EXCLUDED.email_address,
-        guardian_name = EXCLUDED.guardian_name,
-        guardian_phone = EXCLUDED.guardian_phone,
-        heard_about = EXCLUDED.heard_about,
+        full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), student_registrations.full_name),
+        phone_number = COALESCE(NULLIF(EXCLUDED.phone_number, ''), student_registrations.phone_number),
+        email_address = COALESCE(NULLIF(EXCLUDED.email_address, ''), student_registrations.email_address),
+        guardian_name = COALESCE(NULLIF(EXCLUDED.guardian_name, ''), student_registrations.guardian_name),
+        guardian_phone = COALESCE(NULLIF(EXCLUDED.guardian_phone, ''), student_registrations.guardian_phone),
+        heard_about = COALESCE(NULLIF(EXCLUDED.heard_about, ''), student_registrations.heard_about),
         training_mode = EXCLUDED.training_mode,
-        programme_id = EXCLUDED.programme_id,
-        programme_title = EXCLUDED.programme_title,
-        programme_fee_naira = EXCLUDED.programme_fee_naira,
-        wants_accommodation = EXCLUDED.wants_accommodation,
-        electronic_signature = EXCLUDED.electronic_signature,
-        registration_date = EXCLUDED.registration_date,
+        programme_id = COALESCE(NULLIF(EXCLUDED.programme_id, ''), student_registrations.programme_id),
+        programme_title = COALESCE(NULLIF(EXCLUDED.programme_title, ''), student_registrations.programme_title),
+        programme_fee_naira = CASE
+          WHEN EXCLUDED.programme_fee_naira > 0
+            THEN EXCLUDED.programme_fee_naira
+          ELSE student_registrations.programme_fee_naira
+        END,
+        wants_accommodation = EXCLUDED.wants_accommodation OR student_registrations.wants_accommodation,
+        electronic_signature = COALESCE(NULLIF(EXCLUDED.electronic_signature, ''), student_registrations.electronic_signature),
+        registration_date = COALESCE(NULLIF(EXCLUDED.registration_date, ''), student_registrations.registration_date),
         updated_at = NOW()
       RETURNING *
     `;
@@ -1352,19 +1363,23 @@ export async function createStudentRegistrationLead(
         existing.status === "pending_payment"
           ? input.paystackReference
           : existing.paystackReference,
-      fullName: input.fullName,
-      phoneNumber: input.phoneNumber,
-      emailAddress: input.emailAddress,
-      guardianName: input.guardianName,
-      guardianPhone: input.guardianPhone,
-      heardAbout: input.heardAbout,
+      fullName: input.fullName || existing.fullName,
+      phoneNumber: input.phoneNumber || existing.phoneNumber,
+      emailAddress: input.emailAddress || existing.emailAddress,
+      guardianName: input.guardianName || existing.guardianName,
+      guardianPhone: input.guardianPhone || existing.guardianPhone,
+      heardAbout: input.heardAbout || existing.heardAbout,
       trainingMode: input.trainingMode,
-      programmeId: input.programmeId,
-      programmeTitle: input.programmeTitle,
-      programmeFeeNaira: input.programmeFeeNaira,
-      wantsAccommodation: input.wantsAccommodation,
-      electronicSignature: input.electronicSignature,
-      registrationDate: input.registrationDate,
+      programmeId: input.programmeId || existing.programmeId,
+      programmeTitle: input.programmeTitle || existing.programmeTitle,
+      programmeFeeNaira:
+        input.programmeFeeNaira > 0
+          ? input.programmeFeeNaira
+          : existing.programmeFeeNaira,
+      wantsAccommodation: input.wantsAccommodation || existing.wantsAccommodation,
+      electronicSignature:
+        input.electronicSignature || existing.electronicSignature,
+      registrationDate: input.registrationDate || existing.registrationDate,
       updatedAt: now,
     };
     items[idx] = updated;
@@ -1397,7 +1412,7 @@ export async function createStudentRegistrationLead(
     status: "pending_payment",
     isStarred: false,
     adminNotes: "",
-    createdAt: now,
+    createdAt: createdAtIso,
     updatedAt: now,
   };
   items.unshift(created);

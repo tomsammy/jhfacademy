@@ -6,6 +6,7 @@ import {
   updateStudentRegistration,
   type StudentRegistrationStatus,
 } from "@/lib/db";
+import { syncHistoricalPaystackRegistrations } from "@/lib/paystackSync";
 
 const VALID_STATUSES: StudentRegistrationStatus[] = [
   "pending_payment",
@@ -23,6 +24,12 @@ export async function GET() {
   }
 
   try {
+    try {
+      await syncHistoricalPaystackRegistrations();
+    } catch (syncError) {
+      console.error("Background Paystack registration sync warning:", syncError);
+    }
+
     const registrations = await listStudentRegistrations();
     return NextResponse.json({
       registrations,
@@ -31,6 +38,29 @@ export async function GET() {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Database query failed.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST() {
+  const authenticated = await isAdminAuthenticated();
+  if (!authenticated) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const sync = await syncHistoricalPaystackRegistrations();
+    const registrations = await listStudentRegistrations();
+    return NextResponse.json({
+      sync,
+      registrations,
+      storageMode: getStorageMode(),
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to sync registrations from Paystack.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

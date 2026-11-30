@@ -125,6 +125,7 @@ export function AdminRegistrationsPanel({
   );
   const [notesDraft, setNotesDraft] = useState("");
   const [savingUpdate, setSavingUpdate] = useState(false);
+  const [syncingPaystack, setSyncingPaystack] = useState(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -175,6 +176,28 @@ export function AdminRegistrationsPanel({
       onError("Network error saving student record.");
     } finally {
       setSavingUpdate(false);
+    }
+  };
+
+  const handleSyncPaystack = async () => {
+    setSyncingPaystack(true);
+    setSaveToast(null);
+    try {
+      const res = await fetch("/api/admin/registrations", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data?.error || "Could not sync from Paystack.");
+        return;
+      }
+      await onRefresh();
+      const syncedCount = Number(data?.sync?.studentsSynced || 0);
+      setSaveToast(
+        `Synced ${syncedCount} student record(s) from Paystack.`
+      );
+    } catch {
+      onError("Network error syncing from Paystack.");
+    } finally {
+      setSyncingPaystack(false);
     }
   };
 
@@ -324,6 +347,17 @@ export function AdminRegistrationsPanel({
             <ExternalLink className="h-3.5 w-3.5" />
             Registration Portal
           </Link>
+          <button
+            type="button"
+            onClick={handleSyncPaystack}
+            disabled={syncingPaystack || loading}
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+          >
+            <CreditCard
+              className={`h-3.5 w-3.5 ${syncingPaystack ? "animate-pulse" : ""}`}
+            />
+            {syncingPaystack ? "Syncing..." : "Sync Paystack"}
+          </button>
           <button
             type="button"
             onClick={onRefresh}
@@ -694,17 +728,40 @@ export function AdminRegistrationsPanel({
                         </strong>
                       </p>
                       {selectedStudent.programmeFeeNaira > 0 && (
-                        <p className="mt-1 flex justify-between border-t border-purple-50 pt-1">
-                          <span className="text-zinc-500">
-                            Course Tuition Total:
-                          </span>
-                          <strong className="text-zinc-900">
-                            ₦
-                            {selectedStudent.programmeFeeNaira.toLocaleString(
-                              "en-NG"
-                            )}
-                          </strong>
-                        </p>
+                        <>
+                          <p className="mt-1 flex justify-between border-t border-purple-50 pt-1">
+                            <span className="text-zinc-500">
+                              Course Tuition Total:
+                            </span>
+                            <strong className="text-zinc-900">
+                              ₦
+                              {selectedStudent.programmeFeeNaira.toLocaleString(
+                                "en-NG"
+                              )}
+                            </strong>
+                          </p>
+                          <p className="mt-1 flex justify-between">
+                            <span className="text-zinc-500">
+                              Tuition Balance:
+                            </span>
+                            <strong
+                              className={
+                                selectedStudent.programmeFeeNaira -
+                                  selectedStudent.tuitionPaidNaira >
+                                0
+                                  ? "text-amber-700"
+                                  : "text-emerald-700"
+                              }
+                            >
+                              ₦
+                              {Math.max(
+                                0,
+                                selectedStudent.programmeFeeNaira -
+                                  selectedStudent.tuitionPaidNaira
+                              ).toLocaleString("en-NG")}
+                            </strong>
+                          </p>
+                        </>
                       )}
                     </div>
                   </div>
