@@ -1620,3 +1620,43 @@ export async function updateStudentRegistration(
   await writeLocalStudentStore(items);
   return updated;
 }
+
+function normalizePhoneTail(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("234") && digits.length >= 13) {
+    return digits.slice(3).replace(/^0+/, "");
+  }
+  return digits.replace(/^0+/, "");
+}
+
+/**
+ * Looks up an Academy student registration for the public Student Portal
+ * by matching their registered (or guardian) phone number AND either their
+ * Student ID (e.g. JHF-2026-8603) or part of their full name (min 3 chars).
+ */
+export async function findStudentRegistrationForPortal(params: {
+  phoneNumber: string;
+  studentIdOrName: string;
+}): Promise<StudentRegistration | null> {
+  const targetPhone = normalizePhoneTail(params.phoneNumber);
+  const query = params.studentIdOrName.trim().toLowerCase();
+  if (targetPhone.length < 7 || query.length < 3) {
+    return null;
+  }
+
+  const all = await listStudentRegistrations();
+  const match = all.find((item) => {
+    const studentTail = normalizePhoneTail(item.phoneNumber);
+    const guardianTail = normalizePhoneTail(item.guardianPhone);
+    const phoneMatches =
+      (studentTail.length >= 7 && studentTail === targetPhone) ||
+      (guardianTail.length >= 7 && guardianTail === targetPhone);
+    if (!phoneMatches) return false;
+
+    const idMatches = item.studentId.trim().toLowerCase() === query;
+    const nameMatches = item.fullName.trim().toLowerCase().includes(query);
+    return idMatches || nameMatches;
+  });
+
+  return match ?? null;
+}

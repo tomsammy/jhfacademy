@@ -432,6 +432,12 @@ export function TrainingFeePaymentPortal() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/portal"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-purple px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-violet"
+          >
+            Student Portal (Balance) →
+          </Link>
           <button
             type="button"
             onClick={handleCopyLink}

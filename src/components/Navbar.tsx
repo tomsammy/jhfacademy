@@ -9,11 +9,12 @@ import { SITE_CONFIG, ADDITIONAL_FEES } from "@/data/siteData";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
-  { href: "/academy", label: "Academy & Fees" },
-  { href: "/register", label: "Register Online" },
+  { href: "/academy", label: "Academy" },
+  { href: "/register", label: "Register" },
   { href: "/pay", label: "Pay Fees" },
-  { href: "/couture", label: "Bespoke Couture" },
-  { href: "/about", label: "About & Studio" },
+  { href: "/portal", label: "Student Portal" },
+  { href: "/couture", label: "Couture" },
+  { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ];
 

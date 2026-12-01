@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   CreditCard,
@@ -299,6 +300,72 @@ export function StudentRegistrationPortal() {
         setActiveView(paramStep === "tuition" ? "tuition" : "slip");
       } else if (paramStep === "tuition") {
         setActiveView("tuition");
+      }
+
+      // Sync verified payments from backend/Paystack so /pay or cross-device
+      // payments never show ₦0 Already Paid in the Tuition summary card.
+      if (mergedForm.phoneNumber && mergedForm.studentId) {
+        void (async () => {
+          try {
+            const res = await fetch("/api/portal/student", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                phoneNumber: mergedForm.phoneNumber,
+                studentIdOrName: mergedForm.studentId,
+              }),
+            });
+            const data = await res.json();
+            const serverStudent = data?.student;
+            if (!res.ok || !serverStudent || !Array.isArray(serverStudent.payments)) {
+              return;
+            }
+            const serverPayments = serverStudent.payments as Array<{
+              reference: string;
+              purpose: "registration" | "tuition";
+              amountNaira: number;
+              paidAt: string;
+              channel: string;
+              description: string;
+            }>;
+
+            const serverReg = serverPayments.find((p) => p.purpose === "registration");
+            if (serverReg && !loadedState.registrationPayment) {
+              setRegistrationPayment({
+                reference: serverReg.reference,
+                receiptNo: generateReceiptNo("JHF-REG"),
+                purpose: "registration",
+                amountNaira: serverReg.amountNaira,
+                paidAt: serverReg.paidAt,
+                channel: serverReg.channel,
+                description: serverReg.description,
+              });
+            }
+
+            const serverTuitions = serverPayments.filter(
+              (p) => p.purpose === "tuition"
+            );
+            if (serverTuitions.length > 0) {
+              setTuitionPayments((prev) => {
+                const seen = new Set(prev.map((item) => item.reference));
+                const additions: VerifiedPaymentRecord[] = serverTuitions
+                  .filter((p) => !seen.has(p.reference))
+                  .map((p) => ({
+                    reference: p.reference,
+                    receiptNo: generateReceiptNo("JHF-TUI"),
+                    purpose: "tuition",
+                    amountNaira: p.amountNaira,
+                    paidAt: p.paidAt,
+                    channel: p.channel,
+                    description: p.description,
+                  }));
+                return additions.length > 0 ? [...prev, ...additions] : prev;
+              });
+            }
+          } catch {
+            // Non-blocking
+          }
+        })();
       }
     } else {
       const initialChoice =
@@ -2022,6 +2089,19 @@ export function StudentRegistrationPortal() {
                 <p className="mt-1 text-sm text-zinc-600">
                   Enter the exact Naira amount you wish to pay towards your
                   course tuition below and pay securely online via Paystack.
+                </p>
+                <p className="mt-2 text-xs text-zinc-600">
+                  Already registered earlier or using a different device?{" "}
+                  <Link
+                    href={
+                      form.studentId
+                        ? `/portal?studentId=${encodeURIComponent(form.studentId)}`
+                        : "/portal"
+                    }
+                    className="font-bold text-brand-purple hover:underline"
+                  >
+                    Open Student Portal to view your paid total &amp; balance →
+                  </Link>
                 </p>
               </div>
 

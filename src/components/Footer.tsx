@@ -153,6 +153,14 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link
+                  href="/portal"
+                  className="font-semibold text-brand-gold hover:underline"
+                >
+                  Student Portal (Check Fees &amp; Balance)
+                </Link>
+              </li>
+              <li>
                 <Link href="/admin" className="text-zinc-400 hover:text-brand-gold">
                   Admin Login
                 </Link>

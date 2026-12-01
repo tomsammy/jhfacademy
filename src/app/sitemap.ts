@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/next-stitch",
     "/register",
     "/pay",
+    "/portal",
     "/couture",
     "/about",
     "/contact",
