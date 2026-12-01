@@ -66,6 +66,7 @@ export async function POST(request: NextRequest) {
         programmeTitle: record.programmeTitle,
         programmeFeeNaira: totalTuition,
         wantsAccommodation: record.wantsAccommodation,
+        electronicSignature: record.electronicSignature,
         registrationDate: record.registrationDate,
         regFeePaidNaira: record.regFeePaidNaira,
         tuitionPaidNaira: tuitionPaid,

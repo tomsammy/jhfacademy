@@ -23,6 +23,7 @@ import {
   SITE_CONFIG,
   TRAINING_PROGRAMS,
   ADDITIONAL_FEES,
+  SCHOOL_RULES,
   TrainingProgram,
 } from "@/data/siteData";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -75,33 +76,6 @@ const PROGRAMME_CHOICES = [
     meta: "Custom inquiry / short module",
   },
 ] as const;
-
-const SCHOOL_RULES = [
-  {
-    title: "1. Use of Student Pictures",
-    body: "Pictures and videos taken during training, practical sessions and school activities may be used on Julian House of Fashion's social media platforms and other promotional materials for documentation and publicity purposes.",
-  },
-  {
-    title: "2. Care of School Property",
-    body: "Students are expected to handle all school equipment, tools, furniture and other properties with care. Any damage resulting from negligence or carelessness on the part of a student will be the responsibility of that student, who will be required to repair or replace the damaged property.",
-  },
-  {
-    title: "3. Phone Usage During Classes",
-    body: "Making or receiving phone calls during teaching sessions is not permitted. Students are expected to give their full attention to lessons. Phones should be kept on silent mode during classes. Exceptions may be made for emergencies with the tutor's permission.",
-  },
-  {
-    title: "4. Discipline and Respect",
-    body: "Discipline, respect and proper conduct are essential. Students are expected to respect their tutors, fellow students, school rules and the general learning environment.",
-  },
-  {
-    title: "5. Cleanliness and Personal Responsibility",
-    body: "Every student is responsible for keeping the school environment clean. Workspaces must be properly arranged, and students are expected to clean up after themselves before leaving, including disposing of waste and returning tools and materials to their appropriate places.",
-  },
-  {
-    title: "6. Payment and Refund Policy",
-    body: "All payments made towards training are non-refundable once a student has commenced classes. Where a student has made payment but has not commenced training, refund requests will be treated separately and subject to management's consideration.",
-  },
-];
 
 interface StudentFormState {
   studentId: string;

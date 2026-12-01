@@ -4,6 +4,8 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  BookOpen,
+  Check,
   CheckCircle2,
   CreditCard,
   GraduationCap,
@@ -11,13 +13,20 @@ import {
   MessageCircle,
   Printer,
   RefreshCw,
+  ScrollText,
   Search,
   ShieldCheck,
   User,
   Wallet,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { ADDITIONAL_FEES, SITE_CONFIG, buildWhatsAppUrl } from "@/data/siteData";
+import {
+  ADDITIONAL_FEES,
+  SCHOOL_RULES,
+  SITE_CONFIG,
+  TRAINING_PROGRAMS,
+  buildWhatsAppUrl,
+} from "@/data/siteData";
 import type { StudentPaymentEntry, StudentRegistrationStatus } from "@/lib/db";
 
 interface StudentPortalRecord {
@@ -32,6 +41,7 @@ interface StudentPortalRecord {
   programmeTitle: string;
   programmeFeeNaira: number;
   wantsAccommodation: boolean;
+  electronicSignature: string;
   registrationDate: string;
   regFeePaidNaira: number;
   tuitionPaidNaira: number;
@@ -352,6 +362,18 @@ function StudentPortalInner() {
     return Math.min(
       100,
       Math.round((student.tuitionPaidNaira / student.programmeFeeNaira) * 100)
+    );
+  }, [student]);
+
+  const matchedProgram = useMemo(() => {
+    if (!student) return null;
+    const byId = TRAINING_PROGRAMS.find((p) => p.id === student.programmeId);
+    if (byId) return byId;
+    const titleLower = student.programmeTitle.toLowerCase();
+    return (
+      TRAINING_PROGRAMS.find((p) =>
+        titleLower.includes(p.title.toLowerCase())
+      ) || null
     );
   }, [student]);
 
@@ -1164,6 +1186,202 @@ function StudentPortalInner() {
                 </table>
               </div>
             )}
+          </section>
+
+          {/* Official Course Outline for Enrolled Programme */}
+          <section className="print-card print-page-break rounded-3xl border-2 border-purple-200 bg-white p-7 shadow-sm sm:p-9">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 pb-4">
+              <div className="flex items-center gap-2.5 text-brand-purple">
+                <BookOpen className="h-6 w-6" />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                    Official Training Curriculum
+                  </p>
+                  <h3 className="font-serif text-2xl font-bold text-zinc-950">
+                    Course Outline —{" "}
+                    {matchedProgram
+                      ? matchedProgram.title
+                      : student.programmeTitle}
+                  </h3>
+                </div>
+              </div>
+              {matchedProgram && (
+                <span className="rounded-full bg-brand-lavender px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-brand-purple">
+                  {matchedProgram.level} • {matchedProgram.duration}
+                </span>
+              )}
+            </div>
+
+            {matchedProgram ? (
+              <>
+                <p className="mt-4 text-sm leading-relaxed text-zinc-700">
+                  {matchedProgram.summary}
+                </p>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  {matchedProgram.courseOutline.map((mod, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-2xl border border-purple-100 bg-purple-50/25 p-5 break-inside-avoid"
+                    >
+                      <p className="text-xs font-bold uppercase tracking-wider text-brand-purple">
+                        {mod.title}
+                      </p>
+                      <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-800 sm:text-sm">
+                        {mod.topics.map((topic, tIdx) => (
+                          <li key={tIdx} className="flex items-start gap-2">
+                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-goldDark" />
+                            <span>{topic}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 break-inside-avoid">
+                    <p className="text-xs font-bold uppercase tracking-wider text-brand-goldDark">
+                      Expected Outcome
+                    </p>
+                    <p className="mt-2 text-xs leading-relaxed text-zinc-800 sm:text-sm">
+                      {matchedProgram.expectedOutcomeText}
+                    </p>
+                    {matchedProgram.finalProject && (
+                      <div className="mt-3 border-t border-amber-200 pt-3">
+                        <p className="text-xs font-bold uppercase tracking-wider text-brand-purple">
+                          Final Project
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-zinc-800 sm:text-sm">
+                          {matchedProgram.finalProject}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-2xl border border-purple-100 bg-brand-lavender/30 p-5 break-inside-avoid">
+                    <p className="text-xs font-bold uppercase tracking-wider text-brand-purple">
+                      Training Venue, Class Hours &amp; Key Attendance Rules
+                    </p>
+                    <p className="mt-2 text-xs font-semibold text-zinc-900 sm:text-sm">
+                      {SITE_CONFIG.address.full}
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-600">
+                      Mon – Fri: 9:00 AM – 5:00 PM • Weekends: Closed (Visits by
+                      Appointment)
+                    </p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-zinc-700 sm:text-sm">
+                      <li className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-purple" />
+                        <span>
+                          Tuition and registration fees are non-refundable once
+                          training commences.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-purple" />
+                        <span>
+                          Maximum 25% of training days permitted for valid
+                          excused absence.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-purple" />
+                        <span>
+                          Student Support: {SITE_CONFIG.phoneDisplay}
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="mt-5 rounded-2xl border border-purple-100 bg-purple-50/40 p-5 text-sm text-zinc-700">
+                Custom programme outline enrolled ({student.programmeTitle}).
+                Visit our{" "}
+                <Link
+                  href="/academy"
+                  className="font-bold text-brand-purple hover:underline"
+                >
+                  Academy &amp; Fees page
+                </Link>{" "}
+                or chat with Admissions for your personalised syllabus schedule.
+              </div>
+            )}
+          </section>
+
+          {/* School Rules, Regulations & Signed Code of Conduct */}
+          <section className="print-card rounded-3xl border-2 border-purple-200 bg-white p-7 shadow-sm sm:p-9">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 pb-4">
+              <div className="flex items-center gap-2.5 text-brand-purple">
+                <ScrollText className="h-6 w-6" />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                    Student Code of Conduct
+                  </p>
+                  <h3 className="font-serif text-2xl font-bold text-zinc-950">
+                    School Rules &amp; Regulations
+                  </h3>
+                </div>
+              </div>
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                Agreed at Registration
+              </span>
+            </div>
+
+            <p className="mt-4 text-sm text-zinc-700">
+              At Julian House of Fashion, we are committed to maintaining a
+              conducive, respectful and disciplined learning environment. All
+              students abide by the following rules throughout their training:
+            </p>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {SCHOOL_RULES.map((rule) => (
+                <div
+                  key={rule.title}
+                  className="rounded-2xl border border-purple-100 bg-brand-lavender/35 p-5 break-inside-avoid"
+                >
+                  <h4 className="text-sm font-bold text-brand-purple">
+                    {rule.title}
+                  </h4>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-700 sm:text-sm">
+                    {rule.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-6 rounded-2xl border border-purple-200 bg-purple-50/40 p-5 text-xs text-zinc-700 sm:text-sm">
+              <p className="font-bold uppercase tracking-wider text-brand-purple">
+                Signed Registration Agreement &amp; Acknowledgements
+              </p>
+              <ul className="mt-2.5 space-y-1.5">
+                <li>
+                  [✓] Agreed to abide by Julian House of Fashion Rules &amp;
+                  Regulations (Student Pictures, Care of Property, Phone Usage,
+                  Discipline, Cleanliness, Payment &amp; Refund Policy).
+                </li>
+                <li>
+                  [✓] Acknowledged Photography &amp; Publicity policy for
+                  school activities.
+                </li>
+                <li>
+                  [✓] Agreed to the No-Refund Policy after commencement of
+                  training.
+                </li>
+              </ul>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-purple-200 pt-3">
+                <p>
+                  <strong>Electronic Signature:</strong>{" "}
+                  <span className="font-serif text-base italic text-zinc-950">
+                    {student.electronicSignature || student.fullName}
+                  </span>
+                </p>
+                <p>
+                  <strong>Date Registered:</strong> {student.registrationDate}
+                </p>
+              </div>
+            </div>
           </section>
         </div>
       )}
