@@ -17,6 +17,7 @@ import { LookbookGallery } from "@/components/LookbookGallery";
 import { StudentProjectsShowcase } from "@/components/StudentProjectsShowcase";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { LocationMapSection } from "@/components/LocationMapSection";
+import { MaleStudentSpotlightReel } from "@/components/MaleStudentSpotlightReel";
 import {
   SITE_CONFIG,
   ADDITIONAL_FEES,
@@ -416,6 +417,10 @@ export default function HomePage() {
                 </p>
               </div>
             </div>
+          </div>
+
+          <div className="mt-12">
+            <MaleStudentSpotlightReel variant="dark" />
           </div>
         </div>
       </section>

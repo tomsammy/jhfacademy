@@ -6,6 +6,7 @@ import { ProgramCards } from "@/components/ProgramCards";
 import { StudentProjectsShowcase } from "@/components/StudentProjectsShowcase";
 import { TuitionCalculator } from "@/components/TuitionCalculator";
 import { FaqAccordion } from "@/components/FaqAccordion";
+import { MaleStudentSpotlightReel } from "@/components/MaleStudentSpotlightReel";
 import {
   TRAINING_PROGRAMS,
   ADDITIONAL_FEES,
@@ -151,6 +152,10 @@ export default function AcademyPage() {
           </div>
 
           <ProgramCards showFullDetails />
+
+          <div className="mt-14">
+            <MaleStudentSpotlightReel variant="light" />
+          </div>
         </div>
       </section>
 
