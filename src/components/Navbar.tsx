@@ -45,7 +45,7 @@ export function Navbar() {
             href="/next-stitch"
             className="inline-flex items-center gap-1 rounded-full border border-brand-gold/50 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-brand-gold transition hover:bg-white/20"
           >
-            The Next Stitch Initiative (2 Free Machines) →
+            Next Stitch Winner: Anuoluwa →
           </Link>
           <Link
             href="/register"

@@ -243,43 +243,55 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-8 overflow-hidden rounded-3xl border border-purple-200 bg-gradient-to-br from-brand-lavender via-white to-brand-cream p-6 shadow-md sm:p-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-purple px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-brand-gold">
-                JHF Fashion Empowerment Initiative
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-purple px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-brand-gold">
+                  The Next Stitch Initiative • Winner Announced
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                  2 Machines Delivered
+                </span>
+              </div>
               <h2 className="mt-3 font-serif text-3xl font-bold text-zinc-950 sm:text-4xl">
-                The Next Stitch Initiative — Two Sewing Machines for One Deserving Girl
+                AND THE MACHINE HAS FOUND ITS NEW HOME! — Congratulations,
+                Anuoluwa
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-zinc-700 sm:text-base">
-                Not a social media contest. Know a passionate young girl
-                learning tailoring under a roadside tailor or in a small shop who
-                cannot afford a machine or fashion school? Tell us her story — she
-                doesn&rsquo;t need to be on social media, and we are willing to
-                reach wherever she is.
+                Seeing the joy and gratitude on Anuoluwa&rsquo;s face alongside
+                her mum was truly heartwarming as she received both her Singer
+                sewing machine and overlock machine!{" "}
+                <strong className="text-brand-purple">
+                  Next Stitch Initiative — creating opportunities, one stitch at
+                  a time.
+                </strong>
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link
-                  href="/next-stitch#share-story"
+                  href="/next-stitch#winner"
                   className="inline-flex items-center gap-2 rounded-full bg-brand-purple px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-brand-violet"
                 >
-                  Share Her Story / Nominate Now
+                  See Winner Story &amp; Photos
                   <ArrowRight className="h-4 w-4 text-brand-gold" />
                 </Link>
                 <Link
-                  href="/next-stitch"
+                  href="/next-stitch#share-story"
                   className="inline-flex items-center gap-2 rounded-full border border-brand-purple bg-white px-5 py-3 text-sm font-bold text-brand-purple transition hover:bg-brand-lavender"
                 >
-                  Read The Inspiration &amp; Criteria
+                  Nominate for Future Editions
                 </Link>
               </div>
             </div>
 
             <div className="lg:col-span-5">
-              <div className="mx-auto max-w-sm overflow-hidden rounded-2xl border-2 border-white shadow-xl">
+              <div className="mx-auto max-w-md overflow-hidden rounded-2xl border-2 border-white bg-white shadow-xl">
                 <img
-                  src="/images/next-stitch/next-stitch-flier-qr.png"
-                  alt="The Next Stitch Initiative by Julian House of Fashion giving out two sewing machines to one deserving young girl, with QR code"
+                  src="/images/next-stitch/next-stitch-winner-anuoluwa.jpg"
+                  alt="Next Stitch Initiative winner Anuoluwa and her mum smiling alongside Toluwase Johnson Tomori with her two sewing machines"
                   className="h-auto w-full object-cover"
                 />
+                <div className="bg-brand-purple px-4 py-2 text-center text-[11px] font-semibold text-white">
+                  Anuoluwa &amp; her mum with Toluwase Johnson Tomori — Congrats,
+                  go and prosper!
+                </div>
               </div>
             </div>
           </div>
